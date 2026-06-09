@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Clicky</title>
+    <link rel="stylesheet" href="../shared/design.css" />
+    <link rel="stylesheet" href="./panel.css" />
+  </head>
+  <body>
+    <div class="panel">
+      <header class="panel-header">
+        <span id="status-dot" class="status-dot"></span>
+        <span class="app-name">Clicky</span>
+        <span class="spacer"></span>
+        <span id="status-text" class="status-text">Ready</span>
+        <button id="close-btn" class="close-btn" title="Close">✕</button>
+      </header>
+
+      <div class="divider"></div>
+
+      <div class="panel-body">
+        <p id="hint" class="hint">Hold <b>Ctrl + Alt</b> to talk.</p>
+
+        <div id="worker-warning" class="worker-warning" hidden>
+          ⚠ Worker URL not set. Edit <code>config.json</code> with your Cloudflare
+          Worker URL, then restart.
+        </div>
+
+        <div class="model-section">
+          <span class="model-label">Model</span>
+          <div class="model-picker">
+            <button id="model-sonnet" class="model-btn" data-model="claude-sonnet-4-6">
+              Sonnet
+            </button>
+            <button id="model-opus" class="model-btn" data-model="claude-opus-4-8">
+              Opus
+            </button>
+          </div>
+        </div>
+
+        <a
+          class="feedback-card"
+          href="https://x.com/farzatv"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <div class="feedback-title">Got feedback? DM me</div>
+          <div class="feedback-subtitle">Bugs, ideas, anything — I read every message.</div>
+        </a>
+      </div>
+
+      <div class="divider"></div>
+
+      <footer class="panel-footer">
+        <button id="quit-btn" class="footer-btn">⏻ Quit Clicky</button>
+      </footer>
+    </div>
+    <script>
+      require("./panel.js");
+    </script>
+  </body>
+</html>

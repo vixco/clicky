@@ -1,0 +1,24 @@
+{
+  "//defaults": "With these defaults Clicky needs NO Cloudflare Worker and NO API keys — chat uses your Claude Code login, and speech in/out uses offline Windows engines.",
+
+  "//chatProvider": "'claude-code' uses your Claude Code login via the Agent SDK. 'api' uses the Anthropic Messages API through the Worker /chat route.",
+  "chatProvider": "claude-code",
+
+  "//transcriptionProvider": "'windows' = offline Windows System.Speech (no Worker). 'assemblyai' = streaming via the Worker /transcribe-token (needs ASSEMBLYAI_API_KEY).",
+  "transcriptionProvider": "windows",
+
+  "//ttsProvider": "'windows' = offline Windows SAPI voices (no Worker). 'elevenlabs' = ElevenLabs via the Worker /tts (needs ELEVENLABS_API_KEY + voice id).",
+  "ttsProvider": "windows",
+
+  "//workerBaseUrl": "Only needed if you switch any provider above to a Worker-backed one (api / assemblyai / elevenlabs). For local dev: http://localhost:8787",
+  "workerBaseUrl": "",
+
+  "//defaultModel": "claude-sonnet-4-6 (Sonnet) or claude-opus-4-8 (Opus)",
+  "defaultModel": "claude-sonnet-4-6",
+
+  "//sttCulture": "Language for offline Windows speech recognition, e.g. 'nl-NL' or 'en-US'. Empty = system default. Requires that Windows speech language pack to be installed (Settings > Time & Language > Speech).",
+  "sttCulture": "",
+
+  "//ttsVoice": "Preferred Windows voice for spoken replies, matched by name substring (e.g. 'Frank' for Dutch, 'Zira' for English). Empty = system default voice.",
+  "ttsVoice": ""
+}

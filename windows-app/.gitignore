@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+release/
+installer/
+dist-installer/
+assets/icon.png
+*.log

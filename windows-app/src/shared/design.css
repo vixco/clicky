@@ -1,0 +1,83 @@
+/*
+ * Clicky design tokens, ported verbatim from DesignSystem.swift.
+ * Every renderer imports this so the Windows UI matches the macOS app.
+ */
+:root {
+  /* Backgrounds — elevation layers */
+  --ds-background: #101211;
+  --ds-surface1: #171918;
+  --ds-surface2: #202221;
+  --ds-surface3: #272a29;
+  --ds-surface4: #2e3130;
+
+  /* Borders */
+  --ds-border-subtle: #373b39;
+  --ds-border-strong: #444947;
+
+  /* Text */
+  --ds-text-primary: #eceeed;
+  --ds-text-secondary: #adb5b2;
+  --ds-text-tertiary: #6b736f;
+  --ds-text-on-accent: #ffffff;
+
+  /* Blue scale */
+  --ds-blue-400: #60a5fa;
+  --ds-blue-500: #3b82f6;
+  --ds-blue-600: #2563eb;
+  --ds-blue-700: #1d4ed8;
+  --ds-blue-800: #1e40af;
+
+  /* Semantic */
+  --ds-accent: #2563eb;
+  --ds-accent-hover: #1d4ed8;
+  --ds-accent-text: #60a5fa;
+  --ds-accent-subtle: rgba(59, 130, 246, 0.1);
+  --ds-destructive: #e5484d;
+  --ds-destructive-text: #ff6369;
+  --ds-success: #34d399;
+  --ds-warning: #ffb224;
+
+  /* Companion overlay cursor — the blue triangle */
+  --ds-overlay-cursor-blue: #3380ff;
+
+  /* Waveform */
+  --ds-waveform-leading: #f3fbff;
+  --ds-waveform-trailing: #8fd2ff;
+  --ds-waveform-glow: #aee3ff;
+
+  /* Disabled */
+  --ds-disabled-bg: rgba(236, 238, 237, 0.12);
+  --ds-disabled-text: rgba(236, 238, 237, 0.38);
+
+  /* Spacing scale */
+  --ds-space-xs: 4px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 12px;
+  --ds-space-lg: 16px;
+  --ds-space-xl: 20px;
+  --ds-space-xxl: 24px;
+
+  /* Corner radii */
+  --ds-radius-small: 6px;
+  --ds-radius-medium: 8px;
+  --ds-radius-large: 10px;
+  --ds-radius-xlarge: 12px;
+  --ds-radius-pill: 9999px;
+
+  /* Animation durations */
+  --ds-anim-fast: 150ms;
+  --ds-anim-normal: 250ms;
+  --ds-anim-slow: 400ms;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+  color: var(--ds-text-primary);
+}

@@ -1,0 +1,65 @@
+{
+  "name": "clicky-windows",
+  "productName": "Clicky",
+  "version": "1.1.0",
+  "description": "Clicky for Windows — an AI teacher that lives next to your cursor. Electron port of the macOS app.",
+  "license": "MIT",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.js",
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron . --dev",
+    "package": "npm run build && node scripts/gen-icon.cjs && electron-builder --win",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.169",
+    "electron-updater": "^6.8.9",
+    "uiohook-napi": "^1.5.4"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-agent-sdk-win32-x64": "^0.3.169"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.4.0"
+  },
+  "build": {
+    "appId": "so.clicky.windows",
+    "productName": "Clicky",
+    "directories": {
+      "output": "dist-installer"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "config.json"
+    ],
+    "asarUnpack": [
+      "node_modules/@anthropic-ai/**",
+      "node_modules/uiohook-napi/**",
+      "dist/main/recognizer.ps1"
+    ],
+    "extraMetadata": {
+      "main": "dist/main/main.js"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.png"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "vixco",
+      "repo": "clicky"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

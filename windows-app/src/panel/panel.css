@@ -1,0 +1,179 @@
+/* Control panel styling, matching CompanionPanelView.swift's dark aesthetic. */
+
+html,
+body {
+  background: transparent;
+  overflow: hidden;
+}
+
+.panel {
+  width: 320px;
+  height: 380px;
+  background: var(--ds-background);
+  border-radius: var(--ds-radius-xlarge);
+  border: 0.5px solid var(--ds-border-subtle);
+  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5), 0 2px 4px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Header */
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: 14px var(--ds-space-lg);
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ds-success);
+  box-shadow: 0 0 4px rgba(52, 211, 153, 0.6);
+  transition: background var(--ds-anim-normal), box-shadow var(--ds-anim-normal);
+}
+.status-dot.active {
+  background: var(--ds-blue-400);
+  box-shadow: 0 0 4px rgba(96, 165, 250, 0.6);
+}
+.app-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.spacer {
+  flex: 1;
+}
+.status-text {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ds-text-tertiary);
+}
+.close-btn {
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ds-text-tertiary);
+  font-size: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.divider {
+  height: 1px;
+  background: var(--ds-border-subtle);
+  margin: 0 var(--ds-space-lg);
+}
+
+/* Body */
+.panel-body {
+  flex: 1;
+  padding: var(--ds-space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-lg);
+}
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ds-text-secondary);
+  line-height: 1.5;
+}
+.hint b {
+  color: var(--ds-text-primary);
+}
+.worker-warning {
+  font-size: 11px;
+  color: var(--ds-warning);
+  background: rgba(255, 178, 36, 0.08);
+  border: 0.5px solid rgba(255, 178, 36, 0.3);
+  border-radius: var(--ds-radius-medium);
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  line-height: 1.5;
+}
+.worker-warning code {
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* Model picker */
+.model-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.model-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ds-text-secondary);
+}
+.model-picker {
+  display: flex;
+  gap: 2px;
+  background: var(--ds-surface2);
+  border: 0.5px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-small);
+  padding: 2px;
+}
+.model-btn {
+  border: none;
+  background: transparent;
+  color: var(--ds-text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.model-btn.selected {
+  background: var(--ds-surface4);
+  color: var(--ds-text-primary);
+}
+
+/* Feedback card */
+.feedback-card {
+  display: block;
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.06);
+  border: 0.5px solid var(--ds-border-subtle);
+  border-radius: var(--ds-radius-medium);
+  padding: 10px var(--ds-space-md);
+}
+.feedback-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.feedback-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ds-text-primary);
+}
+.feedback-subtitle {
+  font-size: 10px;
+  color: var(--ds-text-tertiary);
+  margin-top: 2px;
+}
+
+/* Footer */
+.panel-footer {
+  padding: var(--ds-space-md) var(--ds-space-lg);
+}
+.footer-btn {
+  border: none;
+  background: transparent;
+  color: var(--ds-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 0;
+}
+.footer-btn:hover {
+  color: var(--ds-text-primary);
+}
