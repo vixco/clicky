@@ -10,6 +10,7 @@ const srcDir = path.join(projectRoot, "src");
 const distDir = path.join(projectRoot, "dist");
 
 const ASSET_EXTENSIONS = new Set([".html", ".css", ".ps1"]);
+// (.ps1 covers recognizer.ps1 + input-server.ps1)
 
 function copyAssetsRecursively(currentDir) {
   for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {

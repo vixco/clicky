@@ -18,7 +18,7 @@ import { AssemblyAITranscriptionSession } from "./assemblyai";
 import { ClaudeClient, ConversationTurn } from "./claude";
 import { TTSClient, ElevenLabsTTSClient, WindowsSpeechTTSClient } from "./tts";
 import { companionVoiceResponseSystemPrompt } from "./prompts";
-import { parsePointingCoordinates } from "./pointParser";
+import { parseResponse } from "./actionParser";
 
 const TRANSIENT_HIDE_DELAY_MS = 1000; // 1s pause after everything finishes
 const MAX_CONVERSATION_TURNS = 10;
@@ -324,9 +324,10 @@ class CompanionEngine {
     if (token !== this.interactionToken) return;
 
     this.log(`claude response (${fullResponse.length} chars): "${fullResponse.slice(0, 80)}"`);
-    const parsed = parsePointingCoordinates(fullResponse);
+    const parsed = parseResponse(fullResponse);
+    this.log(`actions: ${parsed.actions.map((a) => a.kind).join(",") || "none"}`);
 
-    // Record the turn (spoken text only, tag stripped), capped at 10.
+    // Record the turn (spoken text only, tags stripped), capped at 10.
     this.conversationHistory.push({
       userTranscript: trimmed,
       assistantResponse: parsed.spokenText,
@@ -338,28 +339,46 @@ class CompanionEngine {
       );
     }
 
-    // If Claude wants to point, send the target to main (which resolves it to
-    // the right monitor) and flip to idle first so the triangle is visible
-    // before the flight animation — matching the macOS ordering.
-    if (parsed.coordinate) {
+    const hasMouseAction = parsed.actions.some(
+      (a) => a.kind === "point" || a.kind === "click" || a.kind === "doubleclick"
+    );
+    // Flip to idle first so the triangle is visible before any flight animation,
+    // matching the macOS ordering.
+    if (hasMouseAction) {
       this.pointIsActive = true;
       this.setState("idle");
-      ipcRenderer.send(IPC.PointTo, {
-        coordinate: parsed.coordinate,
-        screenNumber: parsed.screenNumber,
-        label: parsed.elementLabel ?? "",
-      });
     }
 
-    // Speak the response. speakText resolves once playback starts.
+    // Speak the response first (it narrates what's about to happen), then run
+    // the actions in order. speakText resolves once playback starts.
     try {
       if (parsed.spokenText.length > 0) {
         await this.tts.speakText(parsed.spokenText, abort.signal);
         this.log("tts playing");
-        this.setState("responding");
+        if (!hasMouseAction) this.setState("responding");
       }
     } catch (error) {
       if (!abort.signal.aborted) this.log(`tts error: ${(error as Error).message}`);
+    }
+
+    // Execute control actions sequentially. Pure "point" actions go through the
+    // legacy PointTo path (fly + bubble + fly back); the rest go to main's
+    // PerformAction which flies the cursor and performs the real OS input.
+    for (const action of parsed.actions) {
+      if (token !== this.interactionToken) return;
+      if (action.kind === "point") {
+        ipcRenderer.send(IPC.PointTo, {
+          coordinate: { x: action.x, y: action.y },
+          screenNumber: action.screenNumber,
+          label: action.label,
+        });
+      } else {
+        try {
+          await ipcRenderer.invoke(IPC.PerformAction, action);
+        } catch (error) {
+          this.log(`action ${action.kind} failed: ${(error as Error).message}`);
+        }
+      }
     }
 
     this.waitForCompletionThenIdle(token);

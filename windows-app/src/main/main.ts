@@ -19,6 +19,8 @@ import { captureAllScreensAsJPEG } from "./screenshot";
 import { createTrayIcon } from "./trayIcon";
 import { runClaudeCodeChat, cancelClaudeCodeChat } from "./claudeCode";
 import { WindowsSpeechRecognizer } from "./windowsSpeech";
+import { InputInjector } from "./inputInjector";
+import { ClickyAction } from "../engine/actionParser";
 import { setupAutoUpdater } from "./updater";
 import { logToFile } from "./logger";
 import { runSelfTestIfRequested, noteSttTranscriptForSelfTest } from "./selftest";
@@ -49,6 +51,9 @@ let lastScreenCaptures = new Map<number, CompanionScreenCapture>();
 
 // Offline Windows speech recognizer (used when transcriptionProvider is "windows").
 const windowsSpeechRecognizer = new WindowsSpeechRecognizer();
+
+// Real OS input (clicks, typing, key presses) and app launching.
+const inputInjector = new InputInjector();
 
 function loadConfig(): ClickyConfig {
   const configPath = path.join(app.getAppPath(), "config.json");
@@ -302,7 +307,15 @@ function setupIpc(): void {
     if (!persistentCursorEnabled) windowManager.hideAllOverlays();
   });
 
-  ipcMain.on(IPC.PointTo, (_event, payload) => resolveAndForwardPoint(payload));
+  ipcMain.on(IPC.PointTo, (_event, payload) =>
+    forwardOverlayPoint(payload.coordinate, payload.screenNumber, payload.label)
+  );
+
+  // Execute a control action and resolve when it's done so the engine can run
+  // chained actions in order.
+  ipcMain.handle(IPC.PerformAction, async (_event, action: ClickyAction) => {
+    await performAction(action);
+  });
 
   ipcMain.on(IPC.ClearPoint, () => {
     windowManager.broadcastToOverlays(IPC.OverlayClearPoint);
@@ -336,52 +349,113 @@ function setupIpc(): void {
   });
 }
 
-// Maps Claude's pixel coordinate (in the target screenshot's space) to a point
-// inside the target monitor's overlay window, then forwards it to that overlay.
-// Mirrors the coordinate scaling in CompanionManager + OverlayWindow.
-function resolveAndForwardPoint(payload: {
-  coordinate: { x: number; y: number };
-  screenNumber: number | null;
-  label: string;
-}): void {
+// Resolves Claude's pixel coordinate (in a screenshot's space) into both the
+// overlay-local DIP point (for the blue cursor animation) and the physical
+// screen pixel (for real mouse input). Returns null if the screen can't be
+// resolved. Coordinate scaling mirrors CompanionManager + OverlayWindow.
+function resolveCoordinate(coordinate: { x: number; y: number }, screenNumber: number | null) {
   // A null screenNumber means "the cursor's screen", which is always screen 1
   // in the screenshot numbering (the capture sorts the cursor's display first).
-  const targetScreenNumber = payload.screenNumber ?? 1;
+  const targetScreenNumber = screenNumber ?? 1;
   const capture = lastScreenCaptures.get(targetScreenNumber);
   if (!capture) {
-    console.warn(
-      `[point] dropped — no cached screenshot for screen ${targetScreenNumber}`
-    );
-    return;
+    logToFile(`[action] dropped — no cached screenshot for screen ${targetScreenNumber}`);
+    return null;
   }
 
   const fractionX = capture.screenshotWidthInPixels
-    ? payload.coordinate.x / capture.screenshotWidthInPixels
+    ? coordinate.x / capture.screenshotWidthInPixels
     : 0;
   const fractionY = capture.screenshotHeightInPixels
-    ? payload.coordinate.y / capture.screenshotHeightInPixels
+    ? coordinate.y / capture.screenshotHeightInPixels
     : 0;
 
-  // Overlay window is sized to displayBounds (in DIP), so fraction × size gives
-  // the local point inside that overlay.
+  // Overlay window is sized to displayBounds (DIP), so fraction × size is local.
   const localX = Math.round(fractionX * capture.displayBounds.width);
   const localY = Math.round(fractionY * capture.displayBounds.height);
 
+  // Physical pixel for SetCursorPos: global DIP point → screen pixel (DPI aware).
+  const globalDipX = capture.displayBounds.x + fractionX * capture.displayBounds.width;
+  const globalDipY = capture.displayBounds.y + fractionY * capture.displayBounds.height;
+  const physical = screen.dipToScreenPoint({ x: globalDipX, y: globalDipY });
+
+  return { capture, localX, localY, physical };
+}
+
+// Flies the blue overlay cursor to a target (the visual half of point/click).
+function forwardOverlayPoint(
+  coordinate: { x: number; y: number },
+  screenNumber: number | null,
+  label: string
+): void {
+  const resolved = resolveCoordinate(coordinate, screenNumber);
+  if (!resolved) return;
+
   if (!persistentCursorEnabled) showOverlays();
 
-  // Resolve the overlay by the capture's display bounds, NOT by screen number:
-  // overlay numbering is frozen at creation while screenshot numbering follows
-  // the cursor, so the same number can refer to different monitors.
-  const overlayWindow = windowManager.findOverlayForDisplayBounds(capture.displayBounds);
+  // Resolve the overlay by display bounds, NOT screen number: overlay numbering
+  // is frozen at creation while screenshot numbering follows the cursor.
+  const overlayWindow = windowManager.findOverlayForDisplayBounds(resolved.capture.displayBounds);
   if (!overlayWindow) {
-    console.warn(`[point] dropped — no overlay matches display bounds`, capture.displayBounds);
+    logToFile("[point] dropped — no overlay matches display bounds");
     return;
   }
   overlayWindow.webContents.send(IPC.OverlayPoint, {
-    localX,
-    localY,
-    label: payload.label,
+    localX: resolved.localX,
+    localY: resolved.localY,
+    label,
   });
+}
+
+// Executes one control action. Mouse actions fly the blue cursor to the target,
+// then perform the real OS click; type/key/open act directly.
+async function performAction(action: ClickyAction): Promise<void> {
+  switch (action.kind) {
+    case "point":
+      forwardOverlayPoint({ x: action.x, y: action.y }, action.screenNumber, action.label);
+      return;
+
+    case "click":
+    case "doubleclick": {
+      const resolved = resolveCoordinate({ x: action.x, y: action.y }, action.screenNumber);
+      if (!resolved) return;
+      // Fly the blue cursor there for feedback, then click once it has arrived.
+      forwardOverlayPoint({ x: action.x, y: action.y }, action.screenNumber, action.label);
+      await delayMs(850);
+      const op = action.kind === "click" ? "click" : "dblclick";
+      const ok = await inputInjector.send({ op, x: resolved.physical.x, y: resolved.physical.y });
+      logToFile(`[action] ${op} @${resolved.physical.x},${resolved.physical.y} → ${ok}`);
+      // Let the click register before any following type/key action.
+      await delayMs(250);
+      return;
+    }
+
+    case "type": {
+      const ok = await inputInjector.send({ op: "type", text: action.text });
+      logToFile(`[action] type ${action.text.length} chars → ${ok}`);
+      await delayMs(150);
+      return;
+    }
+
+    case "key": {
+      const ok = await inputInjector.send({ op: "key", name: action.name });
+      logToFile(`[action] key ${action.name} → ${ok}`);
+      await delayMs(150);
+      return;
+    }
+
+    case "open": {
+      const ok = await inputInjector.openApp(action.target);
+      logToFile(`[action] open "${action.target}" → ${ok}`);
+      // Give the app a moment to come up before any follow-up action.
+      await delayMs(1200);
+      return;
+    }
+  }
+}
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // Shows the overlays and tells each whether it's the "active" screen (the one
@@ -416,6 +490,7 @@ function showOverlays(): void {
 
 function quitApp(): void {
   pushToTalkMonitor?.stop();
+  inputInjector.stop();
   tray?.destroy();
   app.exit(0);
 }

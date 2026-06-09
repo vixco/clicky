@@ -119,6 +119,10 @@ export const IPC = {
   HideOverlay: "hide-overlay",
   EngineLog: "engine-log",
   EngineReady: "engine-ready",
+  // engine → main: execute a control action (click / type / key / open). Mouse
+  // actions are routed through the overlay first (cursor flies there) and then
+  // the physical input fires.
+  PerformAction: "perform-action",
 
   // main → overlay
   OverlayState: "overlay-state",
