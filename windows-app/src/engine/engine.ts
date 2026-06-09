@@ -48,9 +48,6 @@ class CompanionEngine {
   // async setup detect that the key was already released mid-startup (the up
   // handler bails early in that window because the state isn't "listening" yet).
   private isPushToTalkKeyDown = false;
-  // Lightweight mic level meter used only for the waveform while the offline
-  // Windows recognizer (which runs in the main process) is listening.
-  private levelMeter: MicrophoneCapture | null = null;
 
   async initialize(): Promise<void> {
     this.config = (await ipcRenderer.invoke(IPC.EngineConfig)) as ClickyConfig;
@@ -121,29 +118,35 @@ class CompanionEngine {
     this.pendingWindowsSttToken = null;
 
     if (this.config.transcriptionProvider === "windows") {
-      // Offline Windows STT: recognition runs in the main process. We open a
-      // lightweight level meter here purely to drive the waveform (Windows
-      // shares the mic between processes in shared mode, so no contention).
+      // Offline Windows STT: recognition runs in the main process, but the
+      // AUDIO comes from our Chromium mic capture (getUserMedia picks the right
+      // device and applies noise suppression — SAPI's own device selection
+      // captures silence on many machines). Chunks stream to main over IPC and
+      // into the recognizer's stdin; the same capture drives the waveform.
       ipcRenderer.send(IPC.WindowsSttStart);
       this.setState("listening");
       try {
-        const levelMeter = new MicrophoneCapture({
-          onPcmChunk: () => {
-            /* level meter only — audio goes nowhere */
-          },
+        const micCapture = new MicrophoneCapture({
+          onPcmChunk: (chunk) =>
+            ipcRenderer.send(IPC.WindowsSttAudio, new Uint8Array(chunk)),
           onAudioLevel: (level) => ipcRenderer.send(IPC.AudioLevel, level),
         });
-        await levelMeter.start();
+        await micCapture.start();
         // The user may have released (or re-pressed) while the mic was opening:
         // on release the state already left "listening" and handlePushToTalkUp
-        // saw levelMeter as null — so we must release the mic here ourselves.
+        // saw micCapture as null — so we must release the mic here ourselves.
         if (token !== this.interactionToken || this.voiceState !== "listening") {
-          await levelMeter.stop().catch(() => undefined);
+          await micCapture.stop().catch(() => undefined);
           return;
         }
-        this.levelMeter = levelMeter;
-      } catch {
-        // No level meter is fine — the waveform falls back to its idle pulse.
+        this.micCapture = micCapture;
+      } catch (error) {
+        this.log(`mic capture failed: ${(error as Error).message}`);
+        // Without mic audio the recognizer can't hear anything — fail the
+        // interaction cleanly instead of pretending to listen.
+        ipcRenderer.send(IPC.WindowsSttStop);
+        this.setState("idle");
+        this.scheduleTransientHide();
       }
       return;
     }
@@ -208,14 +211,15 @@ class CompanionEngine {
     this.setState("processing");
 
     if (this.config.transcriptionProvider === "windows") {
-      // Release the waveform level meter and ask main to finalize the Windows
-      // recognizer; the transcript comes back over IPC.WindowsTranscript and is
-      // only accepted while this token is still the pending one.
+      // Stop the mic capture first so its final chunks are flushed over IPC,
+      // then ask main to finalize the recognizer (it closes the audio stream).
+      // The transcript comes back over IPC.WindowsTranscript and is only
+      // accepted while this token is still the pending one.
       this.pendingWindowsSttToken = this.interactionToken;
-      if (this.levelMeter) {
-        const levelMeter = this.levelMeter;
-        this.levelMeter = null;
-        await levelMeter.stop().catch(() => undefined);
+      if (this.micCapture) {
+        const micCapture = this.micCapture;
+        this.micCapture = null;
+        await micCapture.stop().catch(() => undefined);
       }
       ipcRenderer.send(IPC.WindowsSttStop);
       return;
@@ -386,10 +390,6 @@ class CompanionEngine {
     if (this.micCapture) {
       await this.micCapture.stop().catch(() => undefined);
       this.micCapture = null;
-    }
-    if (this.levelMeter) {
-      await this.levelMeter.stop().catch(() => undefined);
-      this.levelMeter = null;
     }
     if (this.transcriptionSession) {
       this.transcriptionSession.stop();

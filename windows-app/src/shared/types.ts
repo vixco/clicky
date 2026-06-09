@@ -107,6 +107,7 @@ export const IPC = {
   ClaudeCodeCancel: "claude-code-cancel",
   WindowsSttStart: "windows-stt-start",
   WindowsSttStop: "windows-stt-stop",
+  WindowsSttAudio: "windows-stt-audio",
   // main → engine
   WindowsTranscript: "windows-transcript",
   StateChanged: "state-changed",

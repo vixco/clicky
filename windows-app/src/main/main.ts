@@ -266,10 +266,17 @@ function setupIpc(): void {
     logToFile("[stt] start");
     windowsSpeechRecognizer.start(config.sttCulture);
   });
+  // Raw PCM16 chunks captured by the engine's Chromium mic pipeline, forwarded
+  // into the recognizer's stdin.
+  ipcMain.on(IPC.WindowsSttAudio, (_event, pcmChunk: Uint8Array) => {
+    windowsSpeechRecognizer.writeAudioChunk(Buffer.from(pcmChunk));
+  });
   ipcMain.on(IPC.WindowsSttStop, async () => {
+    const audioBytes = windowsSpeechRecognizer.audioBytesWritten;
     const transcript = await windowsSpeechRecognizer.stop();
     logToFile(
-      `[stt] stop → transcript ${transcript.length} chars` +
+      `[stt] stop → ${audioBytes} audio bytes (~${(audioBytes / 32000).toFixed(1)}s), ` +
+        `transcript ${transcript.length} chars` +
         (transcript ? `: "${transcript.slice(0, 80)}"` : " (empty)")
     );
     noteSttTranscriptForSelfTest(transcript);

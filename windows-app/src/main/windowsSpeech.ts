@@ -1,7 +1,11 @@
 // Manages the offline Windows System.Speech recognizer (recognizer.ps1) for
-// push-to-talk. start() spawns the PowerShell recognizer; stop() signals it to
-// finalize and resolves with the accumulated transcript. This replaces the
-// AssemblyAI path when transcriptionProvider is "windows" — no Worker, no keys.
+// push-to-talk. start() spawns the PowerShell recognizer; the engine's Chromium
+// microphone capture streams PCM16 16kHz mono chunks in via writeAudioChunk()
+// (the recognizer reads them from stdin — SAPI's own device selection delivers
+// silence on many machines, Chromium's doesn't). stop() closes stdin, which
+// tells the recognizer to flush and exit, and resolves with the transcript.
+// This replaces the AssemblyAI path when transcriptionProvider is "windows" —
+// no Worker, no keys.
 
 import { spawn, ChildProcess } from "child_process";
 import * as path from "path";
@@ -15,6 +19,10 @@ export class WindowsSpeechRecognizer {
   private recognizedPhrases: string[] = [];
   private stdoutBuffer = "";
   private scriptPath: string;
+  /// Total PCM bytes fed to the current recognizer — diagnostic for "is mic
+  /// audio actually reaching the recognizer" (0 means the capture pipeline is
+  /// broken; >0 with an empty transcript means silence/unintelligible audio).
+  audioBytesWritten = 0;
 
   constructor() {
     // recognizer.ps1 is copied alongside the compiled main process by the build.
@@ -43,6 +51,7 @@ export class WindowsSpeechRecognizer {
 
     this.recognizedPhrases = [];
     this.stdoutBuffer = "";
+    this.audioBytesWritten = 0;
 
     const scriptArguments = [
       "-NoProfile",
@@ -59,6 +68,12 @@ export class WindowsSpeechRecognizer {
     this.process = child;
     this.collectingProcess = child;
 
+    // The engine streams mic audio into stdin; swallow EPIPE-style errors that
+    // can happen when chunks race the process teardown.
+    child.stdin?.on("error", () => {
+      /* late writes after exit are harmless */
+    });
+
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
       // Ignore late output from a superseded process — only the recognizer this
@@ -72,8 +87,19 @@ export class WindowsSpeechRecognizer {
     });
   }
 
-  /// Signals the recognizer to finalize and resolves with the full transcript.
-  /// Falls back to force-killing after a short grace period.
+  /// Feeds a chunk of PCM16 mono 16kHz audio to the recognizer. No-op when no
+  /// recognizer is running (e.g. a chunk raced the stop).
+  writeAudioChunk(pcmChunk: Buffer): void {
+    const child = this.process;
+    if (child && child.stdin && !child.stdin.destroyed) {
+      child.stdin.write(pcmChunk);
+      this.audioBytesWritten += pcmChunk.length;
+    }
+  }
+
+  /// Closes the audio stream (the recognizer's stop signal), waits for it to
+  /// flush its final phrase, and resolves with the full transcript. Falls back
+  /// to force-killing after a grace period.
   async stop(): Promise<string> {
     const child = this.process;
     this.process = null;
@@ -90,16 +116,16 @@ export class WindowsSpeechRecognizer {
 
       child.once("exit", finish);
 
-      // Ask the script to stop recognizing and flush its last phrase.
+      // End of audio stream = stop signal; the recognizer drains what's
+      // buffered, emits the last PHRASE, prints DONE and exits.
       try {
-        child.stdin?.write("STOP\n");
+        child.stdin?.end();
       } catch {
         /* stdin may already be closed */
       }
 
-      // Don't wait forever if the recognizer hangs. The script's post-STOP
-      // flush window runs up to ~900ms plus one 250ms slice, so allow a little
-      // beyond that before force-killing.
+      // Don't wait forever if the recognizer hangs; whatever phrases arrived by
+      // then still make up the transcript.
       const forceKillTimer = setTimeout(() => {
         try {
           child.kill();
