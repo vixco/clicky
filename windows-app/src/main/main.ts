@@ -20,6 +20,8 @@ import { createTrayIcon } from "./trayIcon";
 import { runClaudeCodeChat, cancelClaudeCodeChat } from "./claudeCode";
 import { WindowsSpeechRecognizer } from "./windowsSpeech";
 import { setupAutoUpdater } from "./updater";
+import { logToFile } from "./logger";
+import { runSelfTestIfRequested, noteSttTranscriptForSelfTest } from "./selftest";
 import { ConversationTurn } from "../engine/claude";
 import { ClickyConfig, CompanionScreenCapture, IPC, isWorkerRequired } from "../shared/types";
 
@@ -107,6 +109,7 @@ app.whenReady().then(async () => {
   setupIpc();
   setupPushToTalk();
   setupAutoUpdater();
+  runSelfTestIfRequested(() => windowManager.engineWindow);
 
   // No dock/taskbar presence — this is a tray-only app (LSUIElement equivalent).
   app.dock?.hide?.();
@@ -205,8 +208,14 @@ function setPersistentCursor(enabled: boolean): void {
 function setupPushToTalk(): void {
   try {
     pushToTalkMonitor = new PushToTalkMonitor({
-      onPress: () => windowManager.engineWindow?.webContents.send(IPC.PushToTalkDown),
-      onRelease: () => windowManager.engineWindow?.webContents.send(IPC.PushToTalkUp),
+      onPress: () => {
+        logToFile("[ptt] press");
+        windowManager.engineWindow?.webContents.send(IPC.PushToTalkDown);
+      },
+      onRelease: () => {
+        logToFile("[ptt] release");
+        windowManager.engineWindow?.webContents.send(IPC.PushToTalkUp);
+      },
     });
     pushToTalkMonitor.start();
   } catch (error) {
@@ -254,10 +263,16 @@ function setupIpc(): void {
   // Offline Windows STT: start on push-to-talk, finalize on release and send the
   // transcript back to the engine.
   ipcMain.on(IPC.WindowsSttStart, () => {
+    logToFile("[stt] start");
     windowsSpeechRecognizer.start(config.sttCulture);
   });
   ipcMain.on(IPC.WindowsSttStop, async () => {
     const transcript = await windowsSpeechRecognizer.stop();
+    logToFile(
+      `[stt] stop → transcript ${transcript.length} chars` +
+        (transcript ? `: "${transcript.slice(0, 80)}"` : " (empty)")
+    );
+    noteSttTranscriptForSelfTest(transcript);
     windowManager.engineWindow?.webContents.send(IPC.WindowsTranscript, transcript);
   });
 
@@ -286,8 +301,8 @@ function setupIpc(): void {
     windowManager.broadcastToOverlays(IPC.OverlayClearPoint);
   });
 
-  ipcMain.on(IPC.EngineLog, (_event, message) => console.log("[engine]", message));
-  ipcMain.on(IPC.EngineReady, () => console.log("[engine] ready"));
+  ipcMain.on(IPC.EngineLog, (_event, message) => logToFile(`[engine] ${message}`));
+  ipcMain.on(IPC.EngineReady, () => logToFile("[engine] ready"));
 
   // The overlay tells us a pointing animation finished its round trip.
   ipcMain.on("overlay-point-finished", () => {

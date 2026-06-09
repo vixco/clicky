@@ -97,7 +97,9 @@ export class WindowsSpeechRecognizer {
         /* stdin may already be closed */
       }
 
-      // Don't wait forever if the recognizer hangs.
+      // Don't wait forever if the recognizer hangs. The script's post-STOP
+      // flush window runs up to ~900ms plus one 250ms slice, so allow a little
+      // beyond that before force-killing.
       const forceKillTimer = setTimeout(() => {
         try {
           child.kill();
@@ -105,7 +107,7 @@ export class WindowsSpeechRecognizer {
           /* already gone */
         }
         finish();
-      }, 1500);
+      }, 2500);
     });
   }
 

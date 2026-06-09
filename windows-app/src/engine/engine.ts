@@ -81,6 +81,12 @@ class CompanionEngine {
       this.pendingWindowsSttToken = null;
       this.handleFinalTranscript(text, token);
     });
+    // Self-test hook (CLICKY_SELFTEST=1): feeds a transcript straight into the
+    // pipeline as a fresh interaction, bypassing the pending-token guard.
+    ipcRenderer.on("selftest-transcript", (_event, text: string) => {
+      const token = ++this.interactionToken;
+      this.handleFinalTranscript(text, token);
+    });
 
     ipcRenderer.send(IPC.EngineReady);
     this.log("engine ready");
@@ -233,6 +239,7 @@ class CompanionEngine {
     this.transcriptionSession = null;
 
     const trimmed = transcript.trim();
+    this.log(`transcript (${trimmed.length} chars): "${trimmed.slice(0, 80)}"`);
     if (trimmed.length === 0) {
       this.setState("idle");
       this.scheduleTransientHide();
@@ -290,6 +297,7 @@ class CompanionEngine {
 
     if (token !== this.interactionToken) return;
 
+    this.log(`claude response (${fullResponse.length} chars): "${fullResponse.slice(0, 80)}"`);
     const parsed = parsePointingCoordinates(fullResponse);
 
     // Record the turn (spoken text only, tag stripped), capped at 10.
@@ -321,6 +329,7 @@ class CompanionEngine {
     try {
       if (parsed.spokenText.length > 0) {
         await this.tts.speakText(parsed.spokenText, abort.signal);
+        this.log("tts playing");
         this.setState("responding");
       }
     } catch (error) {

@@ -5,6 +5,12 @@
 #
 # -Culture selects the recognizer language (e.g. nl-NL) when that Windows speech
 # language pack is installed; falls back to the system default recognizer.
+#
+# IMPORTANT: this script deliberately uses the SYNCHRONOUS Recognize() pump
+# instead of RecognizeAsync + Register-ObjectEvent. PowerShell only runs event
+# subscriber actions when its main thread is idle — and ours would be blocked on
+# stdin — so the async pattern silently never emits phrases. The sync loop polls
+# recognition in short slices and checks stdin between slices.
 
 param(
     [string]$Culture = ""
@@ -44,29 +50,42 @@ try {
 # Free-form dictation grammar (general speech, not a fixed command set).
 $recognizer.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar))
 
-# Emit each finalized phrase immediately so the Node side can accumulate them.
-Register-ObjectEvent -InputObject $recognizer -EventName SpeechRecognized -Action {
-    $recognizedText = $Event.SourceEventArgs.Result.Text
-    if ($recognizedText) {
-        [Console]::Out.WriteLine("PHRASE:" + $recognizedText)
-        [Console]::Out.Flush()
-    }
-} | Out-Null
+# Finalize a phrase quickly once the speaker pauses.
+$recognizer.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(300)
 
-$recognizer.RecognizeAsync([System.Speech.Recognition.RecognizeMode]::Multiple)
+# Read stdin asynchronously so the recognition pump below never blocks on it.
+$stdinReadTask = [Console]::In.ReadLineAsync()
 
 [Console]::Out.WriteLine("READY")
 [Console]::Out.Flush()
 
-# Block until the parent tells us to stop (or closes our stdin).
-while ($true) {
-    $line = [Console]::In.ReadLine()
-    if ($null -eq $line -or $line -eq "STOP") { break }
+function Emit-RecognitionResult($recognitionResult) {
+    if ($null -ne $recognitionResult -and $recognitionResult.Text) {
+        [Console]::Out.WriteLine("PHRASE:" + $recognitionResult.Text)
+        [Console]::Out.Flush()
+    }
 }
 
-# RecognizeAsyncStop finalizes any in-flight audio so the last phrase isn't lost.
-$recognizer.RecognizeAsyncStop()
-Start-Sleep -Milliseconds 150
+# Main pump: recognize in 200ms slices until the parent sends STOP (or stdin
+# closes). Recognize() returns a finalized phrase, or $null on timeout.
+while (-not $stdinReadTask.IsCompleted) {
+    $result = $recognizer.Recognize([TimeSpan]::FromMilliseconds(200))
+    Emit-RecognitionResult $result
+}
+
+# Key released: the user may have stopped talking mid-phrase. Give the engine a
+# short flush window to finalize whatever audio is still buffered.
+$flushDeadline = [DateTime]::UtcNow.AddMilliseconds(900)
+while ([DateTime]::UtcNow -lt $flushDeadline) {
+    $result = $recognizer.Recognize([TimeSpan]::FromMilliseconds(250))
+    if ($null -ne $result -and $result.Text) {
+        Emit-RecognitionResult $result
+        # A finalized phrase arrived — anything after it would be a new phrase
+        # the user didn't intend to send, so stop flushing.
+        break
+    }
+}
+
 $recognizer.Dispose()
 
 [Console]::Out.WriteLine("DONE")
