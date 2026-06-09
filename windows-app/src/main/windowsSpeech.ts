@@ -116,9 +116,14 @@ export class WindowsSpeechRecognizer {
 
       child.once("exit", finish);
 
-      // End of audio stream = stop signal; the recognizer drains what's
-      // buffered, emits the last PHRASE, prints DONE and exits.
+      // The engine only finalizes a phrase after ~300ms of trailing silence —
+      // and users release the key the instant they stop talking, so the audio
+      // ends mid-phrase and would be discarded entirely. Append ~900ms of
+      // silence so the last phrase finalizes, then close the stream (the
+      // recognizer's stop signal: it drains, emits the last PHRASE, exits).
       try {
+        const silencePadding = Buffer.alloc(28800); // 0.9s of PCM16 @ 16kHz
+        child.stdin?.write(silencePadding);
         child.stdin?.end();
       } catch {
         /* stdin may already be closed */

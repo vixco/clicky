@@ -49,6 +49,13 @@ class CompanionEngine {
   // handler bails early in that window because the state isn't "listening" yet).
   private isPushToTalkKeyDown = false;
 
+  // Windows STT path: the microphone is opened ONCE and kept warm so recording
+  // starts the instant the key goes down — opening getUserMedia per press takes
+  // ~500ms, which clipped the user's first word. While idle the chunks are
+  // simply not routed anywhere (warmMicRoutingActive=false).
+  private warmMic: MicrophoneCapture | null = null;
+  private warmMicRoutingActive = false;
+
   async initialize(): Promise<void> {
     this.config = (await ipcRenderer.invoke(IPC.EngineConfig)) as ClickyConfig;
     this.claude = new ClaudeClient(this.config.workerBaseUrl, this.config.defaultModel);
@@ -126,20 +133,31 @@ class CompanionEngine {
       ipcRenderer.send(IPC.WindowsSttStart);
       this.setState("listening");
       try {
-        const micCapture = new MicrophoneCapture({
-          onPcmChunk: (chunk) =>
-            ipcRenderer.send(IPC.WindowsSttAudio, new Uint8Array(chunk)),
-          onAudioLevel: (level) => ipcRenderer.send(IPC.AudioLevel, level),
-        });
-        await micCapture.start();
-        // The user may have released (or re-pressed) while the mic was opening:
-        // on release the state already left "listening" and handlePushToTalkUp
-        // saw micCapture as null — so we must release the mic here ourselves.
+        if (!this.warmMic) {
+          // First press: open the mic and keep it warm forever after. Routing
+          // decides whether chunks actually go anywhere.
+          const warmMic = new MicrophoneCapture({
+            onPcmChunk: (chunk) => {
+              if (this.warmMicRoutingActive) {
+                ipcRenderer.send(IPC.WindowsSttAudio, new Uint8Array(chunk));
+              }
+            },
+            onAudioLevel: (level) => {
+              if (this.warmMicRoutingActive) {
+                ipcRenderer.send(IPC.AudioLevel, level);
+              }
+            },
+          });
+          await warmMic.start();
+          this.warmMic = warmMic;
+        }
+        // The user may have released while the mic was opening on this very
+        // first press: the up handler already ran (state left "listening"), so
+        // don't start routing audio that nobody will stop.
         if (token !== this.interactionToken || this.voiceState !== "listening") {
-          await micCapture.stop().catch(() => undefined);
           return;
         }
-        this.micCapture = micCapture;
+        this.warmMicRoutingActive = true;
       } catch (error) {
         this.log(`mic capture failed: ${(error as Error).message}`);
         // Without mic audio the recognizer can't hear anything — fail the
@@ -211,16 +229,13 @@ class CompanionEngine {
     this.setState("processing");
 
     if (this.config.transcriptionProvider === "windows") {
-      // Stop the mic capture first so its final chunks are flushed over IPC,
-      // then ask main to finalize the recognizer (it closes the audio stream).
-      // The transcript comes back over IPC.WindowsTranscript and is only
-      // accepted while this token is still the pending one.
+      // Stop routing mic chunks (the warm mic itself stays open for the next
+      // press), then ask main to finalize the recognizer — it pads trailing
+      // silence and closes the audio stream. The transcript comes back over
+      // IPC.WindowsTranscript and is only accepted while this token is pending.
       this.pendingWindowsSttToken = this.interactionToken;
-      if (this.micCapture) {
-        const micCapture = this.micCapture;
-        this.micCapture = null;
-        await micCapture.stop().catch(() => undefined);
-      }
+      this.warmMicRoutingActive = false;
+      ipcRenderer.send(IPC.AudioLevel, 0);
       ipcRenderer.send(IPC.WindowsSttStop);
       return;
     }
@@ -245,8 +260,15 @@ class CompanionEngine {
     const trimmed = transcript.trim();
     this.log(`transcript (${trimmed.length} chars): "${trimmed.slice(0, 80)}"`);
     if (trimmed.length === 0) {
+      // Tell the user we heard nothing instead of failing silently — without
+      // this, a missed recognition is indistinguishable from a dead app.
+      try {
+        await this.tts.speakText("i didn't catch that, try again", undefined);
+      } catch {
+        /* feedback is best-effort */
+      }
       this.setState("idle");
-      this.scheduleTransientHide();
+      this.waitForCompletionThenIdle(token);
       return;
     }
 
