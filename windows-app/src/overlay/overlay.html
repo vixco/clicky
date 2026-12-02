@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Clicky Overlay</title>
+    <link rel="stylesheet" href="../shared/design.css" />
+    <link rel="stylesheet" href="./overlay.css" />
+  </head>
+  <body>
+    <!-- Full-screen transparent, click-through overlay for one monitor. -->
+    <div id="stage" class="stage">
+      <!-- The companion: blue triangle cursor + attached waveform/spinner. -->
+      <div id="cursor" class="cursor" hidden>
+        <svg class="triangle" width="22" height="26" viewBox="0 0 22 26">
+          <path
+            d="M2 2 L20 13 L9 15 L7 24 Z"
+            fill="var(--ds-overlay-cursor-blue)"
+            stroke="rgba(255,255,255,0.25)"
+            stroke-width="1"
+            stroke-linejoin="round"
+          />
+        </svg>
+
+        <!-- Listening waveform (5 bars). -->
+        <div id="waveform" class="waveform" hidden>
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </div>
+
+        <!-- Processing spinner. -->
+        <div id="spinner" class="spinner" hidden></div>
+      </div>
+
+      <!-- Pointing bubble shown at the target element. -->
+      <div id="bubble" class="bubble" hidden></div>
+    </div>
+    <script>
+      require("./overlay.js");
+    </script>
+  </body>
+</html>

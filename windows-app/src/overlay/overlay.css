@@ -1,0 +1,89 @@
+/* Overlay styling — the blue cursor companion, waveform, spinner, and bubble.
+   Values ported from OverlayWindow.swift / CompanionResponseOverlay.swift. */
+
+html,
+body {
+  background: transparent;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  /* Note: the user's real OS cursor stays visible — the window is click-through
+     (setIgnoreMouseEvents), so it never affects the system cursor. */
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Companion cursor — positioned via JS using translate(). */
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 4px 4px; /* near the triangle tip */
+  will-change: transform, opacity;
+  filter: drop-shadow(0 0 6px rgba(51, 128, 255, 0.6));
+}
+.triangle {
+  display: block;
+}
+
+/* Waveform — 5 bars to the right of the cursor. */
+.waveform {
+  position: absolute;
+  left: 26px;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+.waveform .bar {
+  width: 2px;
+  height: 3px;
+  border-radius: 1px;
+  background: linear-gradient(
+    to top,
+    var(--ds-waveform-trailing),
+    var(--ds-waveform-leading)
+  );
+  box-shadow: 0 0 4px var(--ds-waveform-glow);
+  will-change: height;
+}
+
+/* Processing spinner. */
+.spinner {
+  position: absolute;
+  left: 28px;
+  top: 6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(174, 227, 255, 0.25);
+  border-top-color: var(--ds-overlay-cursor-blue);
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Pointing bubble. */
+.bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: #ffffff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ds-overlay-cursor-blue);
+  white-space: nowrap;
+  transform-origin: left center;
+  will-change: transform, opacity;
+  box-shadow: 0 0 6px rgba(51, 128, 255, 0.5);
+}
